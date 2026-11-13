@@ -14,14 +14,16 @@ uint8_t* packed = nullptr;
 uint8_t* bgr = nullptr;
 bool ready = false;
 
+void takePhoto();
+
 void setup() {
   Serial.begin(115200);
   delay(1500); // Bounded USB enumeration time; works without a serial monitor.
   Serial.println("\nPhotoCamera starting");
   // GPIO21 is also the user LED: do not toggle it as an LED on Sense.
-  digitalWrite(config::sdCs, HIGH);
   pinMode(config::sdCs, OUTPUT);
-  shutter.begin();
+  digitalWrite(config::sdCs, HIGH);
+  if (config::mode != 1) shutter.begin();
   display.begin();
   if (config::mode != 1 && !camera.begin()) {
     Serial.println("ERROR: camera unavailable; reset after fixing the cause.");
@@ -39,6 +41,11 @@ void setup() {
       Serial.println("ERROR: image buffer allocation failed; check PSRAM.");
       return;
     }
+  }
+  if (config::mode == 1) {
+    Serial.println("Ready (mode 1). Displaying test pattern; reset to repeat.");
+    takePhoto();
+    return;
   }
   ready = true;
   shutter.reset();

@@ -135,14 +135,15 @@ The sketch can also be built with Arduino IDE instead of PlatformIO:
    `pio run`, then `pio run --target upload`.
 2. Open Serial Monitor at **115200 baud**. Tap the board's RESET button to see
    startup logs. Look for `Ready (mode 1)`.
-3. Release the shutter, then press it. Expect `Refreshing display...` then
-   `Done... Display asleep.` Nothing draws automatically at startup.
+3. The test pattern displays automatically at startup, without a shutter
+   connected. Expect `Refreshing display...` then `Done... Display asleep.`
 4. Check the upper-half bars: **black, dark gray, light gray, white**, left to
    right. The lower half contains a dithered gradient. A white square marks
    the top-left; a black square marks the bottom-right.
-5. Press again to check wake/refresh/sleep. Holding the button must not repeat.
+5. Press RESET to repeat the test. The shutter is ignored in this mode; the
+   display refreshes only once per boot, with no automatic retries on failure.
 6. Wait for `Done`, unplug USB, and check image retention. Reconnect USB; the
-   pattern should remain without an automatic clear.
+   pattern remains while unplugged and refreshes automatically on reconnect.
 
 This mode skips camera initialization but needs PSRAM for the image buffer.
 Refresh visibly flashes and takes several seconds. A disconnected BUSY line
