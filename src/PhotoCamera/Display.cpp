@@ -3,13 +3,14 @@
 #include "Display.h"
 
 void Display::begin() {
-  digitalWrite(config::epdPower, LOW);
+  // Arduino ESP32 requires output mode before digitalWrite().
   pinMode(config::epdPower, OUTPUT);
-  digitalWrite(config::epdCs, HIGH);
+  digitalWrite(config::epdPower, LOW);
   pinMode(config::epdCs, OUTPUT);
+  digitalWrite(config::epdCs, HIGH);
   pinMode(config::epdDc, OUTPUT);
-  digitalWrite(config::epdReset, LOW);
   pinMode(config::epdReset, OUTPUT);
+  digitalWrite(config::epdReset, LOW);
   pinMode(config::epdBusy, INPUT);
   SPI.begin(config::spiClock, -1, config::spiMosi, config::epdCs);
 }
