@@ -1,20 +1,25 @@
 # ESP32 camera and ePaper display
 
-USB-powered, offline camera for a **Seeed Studio XIAO ESP32-S3 Sense with OV5640**
+Battery-powered, offline camera for a **Seeed Studio XIAO ESP32-S3 Sense with OV5640**
 and the **Waveshare 3.97inch e-Paper HAT+**, monochrome/four-gray-level, 800×480.
-This firmware is not for the multicolor `(G)` panel.
+The multicolor `(G)` variant uses a different controller sequence.
 
-Press the shutter to focus, capture, crop, dither to four gray levels, and replace
-the displayed photo. The display sleeps and its power is disabled through PWR
-afterward. Boot does not clear the panel or take a picture. No SD saving,
-networking, or battery management is included.
+Press and release the shutter to wake the camera. When the ready LED lights,
+press again to focus, capture, and display a four-gray-level photo. The ESP32
+returns to deep sleep after refresh, or after two minutes ready without a shot.
+After a successful refresh, the firmware puts the display to sleep and drives
+PWR low. In the default photo mode, power-on and RESET preserve the picture.
+No SD saving,
+networking or battery monitoring is included. Battery charging is
+handled by the XIAO hardware; USB-C is used for charging, programming, and debugging.
 
-**Status: PlatformIO build verified; not flashed or hardware-tested.** Follow
-the staged hardware checks below before using the camera.
+**Status: PlatformIO build verified; USB operation reported working. The two-press shutter, LED, and battery
+operation still need testing on the assembled camera.**
+Follow the staged hardware checks below when changing the wiring.
 
 ## 1. Wiring
 
-Disconnect USB. Use short wires and the HAT's labeled nine-pin connector.
+Disconnect USB and the battery. Use short wires and the HAT's labeled nine-pin connector.
 Identify connections by printed labels, not wire colors or connector order.
 
 | HAT pin | XIAO label | GPIO |
@@ -29,6 +34,14 @@ Identify connections by printed labels, not wire colors or connector order.
 | BUSY | D5 | 6 |
 | PWR | D6 | 43 |
 
+| Ready LED connection | XIAO connection |
+| --- | --- |
+| Red LED anode (long leg) | D7 (GPIO44) through a **1 kΩ series resistor** |
+| LED cathode (short leg, flat side) | GND |
+
+D7 drives the external ready LED HIGH. The XIAO's onboard charging indicator
+has a separate function. D9 shares the Sense microSD MISO line.
+
 Connect a **normally open momentary button between D0 (GPIO1) and GND**.
 The internal pull-up is enabled; no resistor is needed for short button wires.
 On a four-leg tactile switch, use opposite electrical sides; two legs on one
@@ -39,6 +52,84 @@ active-high control input and must also be connected. BUSY is an output from
 the HAT to the ESP32. No MISO wire is needed. Keep the Sense camera attached.
 Leave the microSD slot empty for initial tests: it shares clock/MOSI, and the
 firmware keeps its chip select inactive. D6 is occupied, so use USB serial.
+
+### 3.7V LiPo battery and power switch
+
+The selected parts are the **Adafruit #1863 switched JST-PH breakout**
+([product](https://www.adafruit.com/product/1863),
+[supplied datasheet](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2276/1863_Web.pdf))
+and the **AKZYTUE 803040, 3.7 V, 1000 mAh LiPo**, ASIN B07BTWK13N
+([battery listing](https://www.amazon.com/dp/B07BTWK13N)). The seller lists a
+protection board, including over-discharge protection. This is a suitable battery
+type in principle: single-cell (1S), rechargeable LiPo, using a 4.2 V charger.
+The listing does not establish the polarity of the actual pack in hand or a
+verified discharge-current limit; check those before use. Capacity in mAh is
+not a maximum-current rating. The breakout itself is only a connector and switch,
+with no charging or battery-protection circuit.
+
+The XIAO has underside battery solder pads, rather than a JST battery socket.
+[Seeed's battery guide](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/#battery-usage)
+shows the negative pad nearest USB-C and the positive pad farther from USB-C.
+Identify them against the guide and the markings on your board before soldering.
+
+The #1863 has four labeled holes: **GND, +, Sw, GND**. Either GND hole works;
+**Sw** is switched battery positive, while **+** is always connected to battery
+positive. This is confirmed by the
+[Adafruit PCB design](https://github.com/adafruit/Adafruit-SMT-Breakout-PCBs/blob/master/JST2%20switch.brd).
+Wire it as follows:
+
+| Adafruit #1863 connection | Destination |
+| --- | --- |
+| JST-PH socket | Battery plug, after checking polarity |
+| **Sw** | XIAO underside **BAT+** pad |
+| Either **GND** | XIAO underside **BAT-** pad |
+| **+** | Leave unconnected; using it would bypass the switch |
+| Other **GND** | Leave unconnected |
+
+```text
+LiPo JST-PH plug --> matching socket on breakout
+                    Sw ------------------------> XIAO BAT+ pad
+                    GND -----------------------> XIAO BAT- pad
+
+XIAO 3V3 -------------------------------------> HAT VCC (existing wire)
+XIAO GND -------------------------------------> HAT GND (existing wire)
+```
+
+**Verify polarity before connecting the XIAO:** with USB and the XIAO wires
+disconnected from the breakout, plug the battery into the breakout alone.
+Measure between **+** (red meter probe) and **GND** (black probe): the reading
+must be positive, up to approximately 4.2 V. Then switch on and check the same
+positive voltage between **Sw** and **GND**. If the sign is negative, disconnect
+the battery and correct the connector polarity before proceeding. A matching
+JST housing alone does not establish polarity. Remove the battery again before
+soldering, then insulate and secure the connections. Perform any continuity
+checks only with all power disconnected.
+
+Adafruit rates the switch for **up to 600 mA**. Keep the complete battery load,
+including camera/ESP32 and display peaks, within that rating. Peak current for
+this assembled OV5640 setup has not been measured; if it exceeds 600 mA, use a
+higher-current switch arrangement. The breakout adds no current regulation.
+
+**Do not connect raw battery positive to 3V3, a GPIO, or the 5V pin.** Keep the
+display on the XIAO's regulated **3V3** output, with its other wires and shutter
+unchanged. Seeed documents that the 5V pin has no output on battery power; this
+setup does not need a 5V boost converter. The
+[HAT supports a 3.3 V supply](https://www.waveshare.com/wiki/3.97inch_e-Paper_HAT%2B_Manual).
+
+**Charging and switching:** connect USB-C to the XIAO to charge through its
+onboard charger; no firmware or separate charger is needed for a compatible
+pack. With a series battery switch as shown, the switch must be **on** to charge.
+Switching it off disconnects the battery, but USB can still power the camera.
+The switch therefore turns the camera off when USB is unplugged. Wait for a
+refresh to finish before switching off; the displayed photo remains visible.
+
+Leave the switch **ON** during normal use and charging. The camera sleeps
+between photos. Switch **OFF** after refresh for storage.
+
+Battery percentage or a software low-battery warning would require added sensing hardware
+(a suitably scaled ADC divider or fuel gauge) and firmware; the standard Sense
+has no built-in battery-voltage ADC connection. Never connect BAT+ directly to
+an ADC pin. These sensing features are not implemented here.
 
 ## 2. PlatformIO setup
 
@@ -122,12 +213,13 @@ The sketch can also be built with Arduino IDE instead of PlatformIO:
    | USB CDC On Boot | Enabled |
    | PSRAM | OPI PSRAM |
    | Flash Size | 8MB (64Mb) |
-   | Partition Scheme | Huge APP (3MB No OTA/1MB SPIFFS), or default if it fits |
+   | Partition Scheme | Default with spiffs (3MB APP/1.5MB SPIFFS), matching `default_8MB.csv` |
    | Upload Speed | 460800; try 115200 if unreliable |
 
    Leave other settings at the board defaults. Some package versions fix
    flash/PSRAM in the board definition instead of showing menu entries.
-7. Connect a USB data cable and select the XIAO's port.
+7. Connect a USB data cable, select the XIAO's port, and click **Upload**.
+   For either diagnostic mode, open Serial Monitor at **115200 baud** and tap RESET.
 
 ## 3. Test the display: mode 1
 
@@ -142,13 +234,18 @@ The sketch can also be built with Arduino IDE instead of PlatformIO:
    the top-left; a black square marks the bottom-right.
 5. Press RESET to repeat the test. The shutter is ignored in this mode; the
    display refreshes only once per boot, with no automatic retries on failure.
-6. Wait for `Done`, unplug USB, and check image retention. Reconnect USB; the
-   pattern remains while unplugged and refreshes automatically on reconnect.
+6. After refresh finishes, unplug USB and switch the battery OFF to check image
+   retention. Switch ON to repeat the test.
 
 This mode skips camera initialization but needs PSRAM for the image buffer.
 Refresh visibly flashes and takes several seconds. A disconnected BUSY line
 can read idle: a success log alone does not prove wiring is correct. Visually
 check the pattern too.
+
+For repeated display tests and photos, Waveshare recommends at least 180 seconds
+between refreshes. The firmware refreshes on request and does not enforce that
+interval. Mode 2 can exercise the shutter and camera without refreshing the panel.
+[Waveshare panel manual](https://www.waveshare.com/wiki/3.97inch_e-Paper_HAT%2B_Manual)
 
 ## 4. Test capture: mode 2
 
@@ -159,7 +256,8 @@ check the pattern too.
    This mode neither displays nor saves the JPEG.
 5. Repeat several captures and check available PSRAM stays stable after warm-up.
 
-Autofocus runs at SXGA, then capture switches to SVGA. Focus status waits up
+With the default `autofocus = true`, the OV5640 focuses at SXGA, then capture
+switches to SVGA. The firmware skips autofocus for other sensor PIDs. Focus status waits up
 to 8 seconds; the AF library adds its own bounded initialization/command waits.
 A focus failure aborts the shot. To isolate an autofocus fault, set
 `autofocus = false`; an AF lens may then remain out of focus.
@@ -167,19 +265,36 @@ A focus failure aborts the shot. To isolate an autofocus fault, set
 ## 5. Use the camera: mode 0
 
 1. Set `mode = 0`, save, rebuild, and upload.
-2. Release then press the shutter. Hold the camera steady until capture finishes.
-   Expect focus/capture, a JPEG report, refreshing, and `Done`.
-3. Check sharpness and orientation. Change `mirror` and/or `flip` in `Config.h`
-   and upload again if required by your mounting.
-4. Capture another scene. Confirm it replaces the image and remains visible
-   without periodic refreshes.
-5. Try 20 consecutive shots. Check stable free PSRAM, one shot per held button,
-   and discarded presses during processing. A fresh release is required afterward.
-6. Wait for `Done`, unplug and reconnect USB; the image should persist.
+2. Leave the battery switch ON. Power-on and RESET preserve the image and
+   initialize the camera for standby, then enter sleep. Once startup finishes,
+   press and release the shutter to wake the camera.
+3. The D7 LED lights once camera setup finishes and the wake press has been
+   released. Press again to take one photo. The LED goes off when the shot is
+   accepted. Hold the camera steady through autofocus and capture.
+4. A distinct second press during camera initialization queues one shot. In
+   that case the firmware skips the ready light. The sampler must see a stable
+   release and then a stable press (30 ms each by default). A tap completed
+   before monitoring starts cannot be recorded.
+5. After refresh, the ESP32 sleeps with the picture visible. Without a second
+   press, it sleeps two minutes after initialization. Adjust `readyWindowMs` in
+   `Config.h` to change this window. If the shutter is held when the camera
+   goes to sleep, releasing it rearms the next wake press. A hold never repeats a shot.
+6. On battery, try 20 wake/capture cycles including a held wake press, an early
+   second press, and a two-minute timeout. Check that the LED stays dark during
+   refresh and sleep. Measure second-press-to-capture time separately from the
+   roughly 3.5-second display refresh. Measure settled sleep current with USB
+   disconnected to estimate battery life.
+
+Normal mode skips the USB startup delay. Each shutter wake initializes the
+camera and autofocus before the ready window. A failed attempt returns to
+sleep. USB serial can disappear during sleep. To recover the upload port,
+hold BOOT, tap RESET, release BOOT, then upload using the new port.
+Diagnostic modes 1 and 2 stay awake with the ready LED off.
 
 The 800×600 photo loses 60 rows at both top and bottom to fit 800×480 without
-stretching. Grayscale refresh is roughly 3.5 seconds; focusing, processing, and
-transfer add time. There is no live viewfinder. The ESP32 stays awake while idle.
+stretching. For a reversed or upside-down photo, adjust `mirror` (horizontal)
+or `flip` (vertical) in `Config.h`, then rebuild and upload. Both default to
+`false` and affect camera images only. There is no live viewfinder.
 
 ## Troubleshooting
 
@@ -188,25 +303,34 @@ transfer add time. There is no live viewfinder. The ESP32 stays awake while idle
 | Missing `ESP32_OV5640_AF.h` | With PlatformIO, check dependency download errors and rebuild from the repo root. With Arduino IDE, install the AF ZIP. |
 | PSRAM missing/allocation failure | XIAO board selection and OPI PSRAM setting; reset after upload. |
 | Cannot upload | Hold BOOT, tap RESET, release BOOT; select the new USB port and retry. |
-| No serial output | USB CDC enabled, correct port, 115200 baud; tap RESET with monitor open. |
+| No serial output | Mode 0 can sleep before USB enumerates. Use mode 1 or 2 for startup logs, enable USB CDC, select the correct port at 115200 baud, and tap RESET with the monitor open. |
 | Camera initialization error | Confirm Sense board; disconnect power before reseating the ribbon. |
 | Focus timeout | Better light, textured subject, greater subject distance; confirm AF OV5640 module. |
 | BUSY timeout/no refresh | Check every wire, especially PWR and BUSY; confirm monochrome 3.97-inch HAT+, not `(G)`. |
 | Wrong shades/orientation | Compare mode 1 bars/corner markers before diagnosing camera conversion. |
-| Resets during use | Reliable USB supply/data cable and short jumpers. |
+| Resets during use | Check battery charge, pack current capability, switch contacts, and power wiring. |
+| Runs on USB but not battery | Battery polarity, underside BAT pads, switch on, and charged pack; HAT VCC must use 3V3. |
+| Battery does not charge with switch off | The series switch disconnects it from the XIAO charger; turn it on while USB is connected. |
 
-Capture/conversion failures leave the display untouched. A display timeout
-switches PWR off and allows another press, but the panel may show an incomplete
-image. Fix the wiring and retry. Avoid unplugging during normal refresh tests.
+Capture or conversion failures leave the previous picture intact. If BUSY
+stays HIGH for 15 seconds during any idle wait, the driver switches PWR off.
+The panel may show an incomplete image. After checking the wiring, wake and
+shoot again in mode 0, or press RESET to repeat the pattern in mode 1.
+In mode 2, release and press again after a capture error. A camera setup
+error in mode 2 requires RESET after the cause is fixed.
 
 ## Code and references
 
 `Config.h` contains GPIOs, modes, timing, and orientation. `Camera.*` handles
 capture/autofocus. `Image.*` crops and dithers into a 96,000-byte packed buffer.
 `Display.*` handles SPI, grayscale planes, BUSY timeouts, and sleep/power.
-`Shutter.h` debounces input; the sketch coordinates processing and diagnostics.
+`Shutter.h` debounces input. `Sleep.cpp` configures shutter wake and holds the
+output pins during deep sleep. The sketch coordinates processing and diagnostics.
+Printable parts are available for the [enclosure](case/camera_enclosure.stl)
+and [lid](case/camera_lid.stl).
 
 - [Seeed board pin map](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/)
+- [Seeed battery wiring and USB charging](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/#battery-usage)
 - [Seeed camera/autofocus guidance](https://wiki.seeedstudio.com/xiao_esp32s3_camera_usage/)
 - [Waveshare manual](https://www.waveshare.com/wiki/3.97inch_e-Paper_HAT%2B_Manual)
 - [Waveshare reference driver](https://github.com/waveshareteam/e-Paper/tree/d28b3c4cfc78eef1c6cd6e6e3013654e449d2864/E-paper_Separate_Program/3in97_e-Paper/Arduino_R4)
