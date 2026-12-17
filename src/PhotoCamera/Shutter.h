@@ -12,6 +12,7 @@ class Shutter {
     armed_ = false;
     changed_ = millis();
   }
+  bool armed() const { return armed_; }
   bool pressed() {
     const int raw = digitalRead(config::shutter);
     if (raw != raw_) { raw_ = raw; changed_ = millis(); }

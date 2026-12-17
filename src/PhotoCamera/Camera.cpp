@@ -40,6 +40,7 @@ bool Camera::begin() {
     Serial.printf("ERROR: camera init 0x%x\n", result);
     return false;
   }
+  initialized_ = true;
   sensor_t* sensor = esp_camera_sensor_get();
   if (!sensor) return false;
   Serial.printf("Camera sensor PID: 0x%04x\n", sensor->id.PID);
@@ -47,10 +48,31 @@ bool Camera::begin() {
   sensor->set_vflip(sensor, config::flip);
   if (config::autofocus && sensor->id.PID == OV5640_PID) {
     afReady_ = autofocus.start(sensor) && autofocus.focusInit() == 0;
-    if (!afReady_) Serial.println("ERROR: autofocus init failed; reset to retry.");
+    if (!afReady_) {
+      Serial.println("ERROR: autofocus initialization failed.");
+      return false;
+    }
   }
   ready_ = sensor->set_framesize(sensor, FRAMESIZE_SVGA) == 0;
   return ready_;
+}
+
+void Camera::end() {
+  if (initialized_) {
+    sensor_t* sensor = esp_camera_sensor_get();
+    // PWDN is not wired on Sense. Request OV5640 software power-down while
+    // SCCB and XCLK are still running, before tearing down the driver.
+    if (sensor && sensor->id.PID == OV5640_PID &&
+        sensor->set_reg(sensor, 0x3008, 0x40, 0x40) != 0) {
+      Serial.println("WARNING: camera standby failed; sleep current may be higher.");
+    }
+    if (esp_camera_deinit() != ESP_OK) {
+      Serial.println("WARNING: camera deinit failed.");
+    }
+  }
+  initialized_ = ready_ = afReady_ = false;
+  pinMode(10, OUTPUT); // Camera XCLK, stopped after driver teardown.
+  digitalWrite(10, LOW);
 }
 
 bool Camera::focus() {

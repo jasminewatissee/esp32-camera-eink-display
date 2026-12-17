@@ -81,6 +81,15 @@ void Display::powerOff(bool sleep) {
   digitalWrite(config::epdPower, LOW);
 }
 
+void Display::prepareSleep() {
+  powerOff(false); // Also safe when no refresh was attempted or wake() failed.
+  SPI.end();
+  pinMode(config::spiClock, OUTPUT);
+  pinMode(config::spiMosi, OUTPUT);
+  digitalWrite(config::spiClock, LOW);
+  digitalWrite(config::spiMosi, LOW);
+}
+
 bool Display::show(const uint8_t* packed, size_t size) {
   if (!packed || size != config::imageBytes) return false;
   SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));

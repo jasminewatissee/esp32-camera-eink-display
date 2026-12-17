@@ -5,6 +5,8 @@
 namespace config {
 // GPIO numbers, not Arduino D-label numbers. See README for wiring.
 constexpr int shutter = 1;
+constexpr int readyLed = 44; // XIAO D7
+constexpr uint32_t readyWindowMs = 120000;
 constexpr int epdCs = 2;
 constexpr int epdDc = 4;
 constexpr int epdReset = 5;
